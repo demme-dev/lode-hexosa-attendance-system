@@ -36,3 +36,5 @@ coverage/
 *.bak
 *.backup
 *.dump
+
+lacalinformation.txt
