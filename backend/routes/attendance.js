@@ -121,16 +121,17 @@ async function withAttendanceTransaction(work) {
   }
 }
 
-// Helper to find employee by numeric primary key (id) or employee_id string
+// Helper to find employee by employee_id string or numeric primary key (id)
 async function findEmployeeByIdOrCode(identifier) {
   if (!identifier) return null;
   const strId = String(identifier).trim();
-  if (/^\d+$/.test(strId)) {
-    const [rows] = await db.query('SELECT * FROM employees WHERE id = ?', [Number(strId)]);
-    if (rows.length > 0) return rows[0];
-  }
   const [rows] = await db.query('SELECT * FROM employees WHERE employee_id = ?', [strId]);
-  return rows.length > 0 ? rows[0] : null;
+  if (rows.length > 0) return rows[0];
+  if (/^\d+$/.test(strId)) {
+    const [idRows] = await db.query('SELECT * FROM employees WHERE id = ?', [Number(strId)]);
+    if (idRows.length > 0) return idRows[0];
+  }
+  return null;
 }
 
 // Helper to query single attendance record by ID with joined employee details
@@ -470,6 +471,12 @@ router.post('/check-in', requireRole('Administrator', 'HR Staff'), async (req, r
         message: `Employee not found with ID '${employee_id}'.`
       });
     }
+    if (employee.status === 'Inactive') {
+      return res.status(400).json({
+        success: false,
+        message: 'Employee is inactive. Attendance cannot be recorded.'
+      });
+    }
 
     // Resolve date (defaults to today's local date)
     const targetDate = date && String(date).trim() ? String(date).trim() : getLocalDateString();
@@ -620,6 +627,12 @@ router.post('/check-out', requireRole('Administrator', 'HR Staff'), async (req, 
         message: `Employee not found with ID '${employee_id}'.`
       });
     }
+    if (employee.status === 'Inactive') {
+      return res.status(400).json({
+        success: false,
+        message: 'Employee is inactive. Attendance cannot be recorded.'
+      });
+    }
 
     // Resolve date (defaults to today's local date)
     const targetDate = date && String(date).trim() ? String(date).trim() : getLocalDateString();
@@ -733,6 +746,12 @@ router.post('/', requireRole('Administrator'), async (req, res) => {
         message: `Employee not found with ID '${employee_id}'.`
       });
     }
+    if (employee.status === 'Inactive') {
+      return res.status(400).json({
+        success: false,
+        message: 'Employee is inactive. Attendance cannot be recorded.'
+      });
+    }
 
     const targetDate = attendance_date && String(attendance_date).trim() ? String(attendance_date).trim() : getLocalDateString();
     if (!isValidDate(targetDate)) {
@@ -744,7 +763,17 @@ router.post('/', requireRole('Administrator'), async (req, res) => {
 
     // Validate status
     const validStatuses = ['Present', 'Late', 'Absent', 'Leave'];
-    const chosenStatus = status && validStatuses.includes(String(status).trim()) ? String(status).trim() : 'Present';
+    let chosenStatus = 'Present';
+    if (status !== undefined && status !== null) {
+      const trimmedStatus = String(status).trim();
+      if (!validStatuses.includes(trimmedStatus)) {
+        return res.status(400).json({
+          success: false,
+          message: "Validation error: status must be one of 'Present', 'Late', 'Absent', 'Leave'."
+        });
+      }
+      chosenStatus = trimmedStatus;
+    }
 
     // Validate times if provided
     let normalizedCheckIn = null;
