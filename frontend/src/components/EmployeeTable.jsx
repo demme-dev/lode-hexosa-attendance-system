@@ -143,7 +143,7 @@ export default function EmployeeTable({
 
       {/* Main Table Responsive Container */}
       <div className="table-responsive-wrapper">
-        <table className="employee-table">
+        <table className="employee-table employee-list-table">
           <thead>
             <tr>
               <th>Employee ID</th>
